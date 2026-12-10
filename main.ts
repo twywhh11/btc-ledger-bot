@@ -20,7 +20,7 @@ const FEE = 0.003; // 0.3% per trade, per the bounty brief
 const WARMUP = 72; // candles needed before any buy (18h at 15 min)
 const SMA_FAST = 24; // medium-trend average (6h)
 const SMA_SLOW = 72; // long-trend average (18h)
-const PULLBACK_MIN = 0.015; // entry only >=1.5% below the 12-candle high
+const PULLBACK_MIN = 0.0; // variant A: no pullback depth required, only close below 12-candle high and above 24-SMA
 const PULLBACK_WINDOW = 12;
 const MOMENTUM_MIN = 0.02; // 24-candle log return must exceed 2%
 const MOMENTUM_WINDOW = 24;

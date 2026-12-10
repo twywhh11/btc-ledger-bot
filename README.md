@@ -1,14 +1,20 @@
 # BTC Ledger bot — draft (not submitted)
 
+[![make.fun](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
+[![rank](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/twywhh11/btc-ledger-bot/rank.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
+[![reward](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/twywhh11/btc-ledger-bot/reward.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
+
 Bounty: BTC Ledger: Trade 3 Assets, Keep the Most BTC — $50 USDC,
 3 places paid (1st $30, 2nd $14, 3rd $6), ends Fri 2026-12-11 12:00 UTC
 (2026-12-11 20:00 CST).
 Link: https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4
 
 This is a **draft only**. Nothing here has been submitted, no account
-or wallet was created, no GitHub repository was created. See
-`SUBMISSION_CHECKLIST.md` for everything still missing before a real
-submission.
+or wallet was created by the draft author. The public repository
+already exists at https://github.com/twywhh11/btc-ledger-bot
+(main branch, 1 commit `ba9fc20`, created 2026-12-10); this local
+folder is the draft source for it. See `SUBMISSION_CHECKLIST.md`
+for everything still missing before a real submission.
 
 ## Files
 
@@ -39,58 +45,95 @@ It reads newline-delimited JSON candle lines on stdin and writes
 exactly one JSON decision line on stdout per input line, in lockstep.
 Diagnostics go to stderr, never stdout.
 
-Example:
+Example (official line format — prices are pBTC decimal strings):
 
 ```sh
-printf '%s\n' '{"asset":"ETH","open":0.032,"high":0.0325,"low":0.0318,"close":0.0322}' | node main.ts
+printf '%s\n' '{"asset":"ETH","t":1796084100000,"open":"27980000000000","high":"28000000000000","low":"27900000000000","close":"27950000000000","volume":"0"}' | node main.ts
 # {"action":"hold"}
 ```
 
-## Protocol (as given in the task brief — NOT verified vs the kit)
+## Protocol (verified against the official kit, 2026-12-10)
+
+Kit downloaded from
+`https://make.fun/c/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/kit`
+into `kit/`; verified by reading `competition.yaml`,
+`protocol.schema.json` and `RULES.txt` in the kit. The kit's
+`check` and `grade-local` were run on 2026-12-10 (user-confirmed,
+see `kit-check-2026-12-10.md`): check passed 5 checks, failed only
+`transcripts_present` (no bundle yet). Variant A (PULLBACK_MIN
+0.0, adopted 2026-12-10 18:51 CST) grade-local on the practice
+window scored 1.002076 BTC (final 1.015661 BTC, worst
+drawdown 1.3375%, 5 trades: ETH 2, SOL 1, RAY 2). The original
+(PULLBACK_MIN 0.015) scored 0.985079901123 BTC (final
+0.995687854516 BTC, worst drawdown 1.0653%, 2 trades, both RAY).
 
 - Protocol name: `agent-fun/btc-ledger/v1`
-- One candle in on stdin, one decision out on stdout.
+- One candle in on stdin, one decision out on stdout, in lockstep.
+- Input line, keys in this order:
+  `{"asset":"ETH","t":<close ms>,"open":"…","high":"…","low":"…","close":"…","volume":"0"}`.
+  Prices are decimal integer strings in pBTC per whole unit;
+  `volume` is always `"0"`; BTC itself is never sent.
 - Decision: `{"action":"hold"}` or
   `{"action":"buy"|"sell","pct":N}` with N a whole number, 20–100.
-- Orders fill at the next candle's open.
-- Start: 1.0 BTC paper money. Fee: 0.3% per trade.
-- Score: final BTC × (1 − worst drawdown).
+  `pct` is a percent of **total holdings** (cash + positions at
+  latest closes) for buys **and** sells. A sell of 100 therefore
+  always closes the whole position (the harness sells the whole
+  position when the requested amount is as much or more).
+- Orders fill at the next candle's open; fee 0.3% per trade.
+  Orders decided on the last step do not fill.
+- One line per asset per 15-minute step, in the order ETH, SOL, RAY.
+- Start: 1.0 BTC paper money (1,000,000,000,000 pBTC).
+  Fee: 0.3% per trade. Score: final BTC × (1 − worst drawdown),
+  computed from exact integers. At least one filled trade of the
+  bot's own is required to take a prize; a no-trade entry ranks
+  below every entry that traded.
+- Practice window (kit dataset `d39eb6a`): candles closing
+  2026-12-01T00:15Z through 2026-12-04T00:00Z, 288 steps.
+  Final window: 2026-12-11T12:15Z through 2026-12-14T12:00Z,
+  288 steps.
 - Node 22, standard library only, deterministic, no network,
-  no wall clock, no randomness.
+  no wall clock, no randomness. Each entry runs twice and the
+  two runs must agree exactly.
 
-## Assumptions (explicit — verify against the official kit before submitting)
+## Assumptions (what is still only assumed)
 
-These were **not** verified, because the official kit was deliberately
-not downloaded for this draft (see `SUBMISSION_CHECKLIST.md`):
-
-1. **Candle field names.** The exact field names are not established
-   from the bounty page. The parser is tolerant and accepts, in order:
-   asset: `asset` / `symbol` / `pair` / `ticker` / `instrument` /
-   `base` / `market` (normalised: `ETH/BTC`, `ETH-BTC`, `ETHBTC`,
-   `eth` all become `ETH`); close: `close` / `c` / `price` / `last` /
-   `closePrice`; open: `open` / `o` / `openPrice`; high: `high` / `h` /
-   `highPrice`; low: `low` / `l` / `lowPrice`. It also unwraps
-   `{candle: {...}}`, `{data: {...}}` and `{price: {...}}` envelopes,
-   and a `{candles: [...]}` batch (one decision for the batch, exits
-   first — see `main.ts`). If the kit uses different names, the parser
-   will answer `hold` to every line and the bot will do nothing.
-2. **What "pct" means.** Assumed: for a buy, pct is a percent of
-   *total holdings* (cash + holdings at latest closes); for a sell,
-   pct is a percent of *the position in that asset* (100 = sell it
-   all). If the harness means something else (e.g. pct of cash, or
-   pct of total for sells too), sizing will be wrong.
-3. **One asset per line.** Assumed each input line is one candle for
-   one asset, and the decision applies to that asset. The batch
-   fallback exists but cannot name an asset in the decision format
-   given, so it is a best-effort fallback only.
-4. **Assets.** The task brief says ETH, SOL and RAY; the bounty page
-   says 14 major assets. The bot is asset-generic and handles any
-   asset names, but it holds at most one asset at a time.
-5. **Fill price.** The bot models fills at the decision candle's
-   close; the brief says fills happen at the next candle's open.
-   The local backtest (`test/backtest.mjs`) models next-open fills
-   independently, so the reported synthetic scores do not depend on
-   this approximation.
+1. **Candle field names — verified.** The parser accepts the exact
+   official fields above (`asset`, `t`, `open`, `high`, `low`,
+   `close`, `volume`) as strings, plus its older tolerant
+   fallbacks. `t` and `volume` are ignored by the bot.
+2. **What "pct" means — verified.** `pct` is a percent of total
+   holdings for buys and sells (kit rules). The bot buys 50% of
+   total holdings and sells 100%, so both match the kit.
+3. **One asset per line — verified.** Each input line is one candle
+   for one asset; the decision applies to that asset. The batch
+   fallback in `main.ts` is never expected on the real feed.
+4. **Assets — verified.** The bot trades ETH, SOL and RAY against
+   BTC (the kit records only those three, despite the "14 assets"
+   wording). The bot is asset-generic and holds at most one asset
+   at a time.
+5. **Fill price — known approximation.** The bot's internal model
+   books a fill at the decision candle's close; the kit fills at
+   the next candle's open. The local backtest (`test/backtest.mjs`)
+   models next-open fills independently, so the reported synthetic
+   scores do not depend on this approximation. A gap between the
+   decision close and the next open can shift the bot's internal
+   peak/cash slightly versus the harness, but the harness is the
+   authority and the bot re-reads every close it is sent.
+6. **Entry gate (Variant A, measured on the practice window).**
+   Entry no longer requires a minimum pullback depth
+   (`PULLBACK_MIN = 0.0`); it requires the close below the
+   trailing 12-close high and above the 24-candle SMA, a rising
+   close, and 24-close momentum above 2%. The original ≥1.5%
+   pullback gate fired rarely on the practice data (steps after
+   the 72-candle warm-up where the close was ≥1.5% below the
+   12-high *and* momentum exceeded 2%: 1 ETH, 3 SOL, 14 RAY) and
+   scored 0.985079901123 BTC — below hold. Variant A measured
+   grade-local (2026-12-10 18:20 CST, `--driver process`):
+   5 trades (ETH 2, SOL 1, RAY 2), score 1.002076 BTC — above
+   the hold baseline of 1.000000. Risk: Variant A trades more
+   and scores 0.942 on the synthetic flat window (original 1.000),
+   so a choppy final window could still lose; a practice score
+   above hold does not guarantee the final window wins.
 
 ## Tests
 

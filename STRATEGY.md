@@ -1,4 +1,11 @@
-# STRATEGY.md — BTC Ledger bot (original write-up)
+# STRATEGY.md — BTC Ledger bot (Variant A — submitted version)
+
+> Variant A, adopted 2026-12-10 18:51 CST by the user's choice (A: use
+> Variant A and submit). The only code change from the original is
+> `PULLBACK_MIN = 0.015` → `0.0` in `main.ts`: entry no longer requires
+> a ≥1.5% pullback below the 12-candle high. Entry still requires the
+> close below the 12-candle high and above the 24-candle SMA, a rising
+> close, and 24-candle momentum > 2%. All other rules are unchanged.
 
 Bounty: BTC Ledger: Trade 3 Assets, Keep the Most BTC, $50 USDC,
 ends Fri 2026-12-11 12:00 UTC (2026-12-11 20:00 CST).
@@ -20,13 +27,23 @@ different from each of them in its entry, sizing and exit combination
 ## Idea in one paragraph
 
 Be picky, hold one thing at a time, and let a long uptrend do the work.
-The bot waits for a long trend to be established, then buys only on a
-pullback inside that trend — never at a fresh high, never into a
+The bot waits for a long trend to be established, then buys on a
+confirmed trend — never at a fresh high, never into a
 downtrend — holds a single concentrated position, and gets out on the
 first of two hard rules (trend break or trailing stop). Most of the
 time it does nothing. The score multiplies final BTC by
 (1 − worst drawdown), so avoiding a deep drawdown is worth as much as
 catching a rally; every rule below is there to cap the downside first.
+
+Variant A note: the original required a ≥1.5% pullback below the
+12-candle high. On the official practice window that gate fired
+rarely (ETH 1, SOL 3, RAY 14 qualifying steps) and the original
+scored 0.985080 BTC, below the 1.0 hold baseline. Removing the
+pullback-depth requirement (still requiring close below the 12-candle
+high and above the 24-SMA) raised the practice score to **1.002076
+BTC** (final 1.015661, worst drawdown 1.3375%, 5 trades: ETH 2, SOL 1,
+RAY 2, 0 rejected, two runs consistent), measured with the official
+kit `grade-local --driver process` on 2026-12-10 18:20 CST.
 
 ## Rules (all parameters are constants at the top of main.ts)
 
@@ -34,10 +51,13 @@ catching a rally; every rule below is there to cap the downside first.
   asset. Early candles are noise for a 72-candle average.
 - **Long trend filter.** Buy only if close > 72-candle SMA **and**
   24-candle SMA > 72-candle SMA. Both must agree the trend is up.
-- **Pullback entry.** Buy only if the close is at least 1.5% below the
+- **Trend entry (Variant A).** Buy only if the close is below the
   high of the previous 12 candles, **but still above** the 24-candle
-  SMA. That is the whole entry idea: uptrend intact, price temporarily
-  cheaper than its recent high.
+  SMA. No minimum pullback depth is required (`PULLBACK_MIN = 0.0`).
+  That is the whole entry idea: uptrend intact, price not at a fresh
+  high. The original ≥1.5% pullback requirement was removed because
+  it fired too rarely on the practice window (see Variant A note
+  above).
 - **Stabilisation.** The latest close must be above the previous close.
   One rising close, not a falling knife.
 - **Momentum floor.** The 24-candle log return must exceed +2%.
@@ -92,8 +112,9 @@ and 48-bar averages with 16-bar momentum over +1.2% and at least two
 of three assets agreeing; and multi-asset rotation with
 volatility-scaled stops. This bot uses none of those combinations:
 its trend pair is 24/72 SMA (not EMA 16/32, 8/21 or 16/48), its entry
-is a pullback of ≥1.5% below a 12-candle high *above* the 24-SMA
-with a single rising close and a 2% momentum floor, it holds exactly
+is a trend entry below a 12-candle high *above* the 24-SMA
+with a single rising close and a 2% momentum floor (Variant A: no
+minimum pullback depth; the original required ≥1.5%), it holds exactly
 one asset at 50% (not 33% in each of three), and its exits are a
 24-SMA trend break plus a 4% trailing stop with a 24-candle cooldown
 and a 3% equity brake. The parameters and the combination are my own.
@@ -104,7 +125,7 @@ and a 3% equity brake. The parameters and the combination are my own.
 |---|---|---|
 | Warm-up | 72 candles | Need a full 72-SMA before judging trend |
 | SMA fast / slow | 24 / 72 | 6h vs 18h trend alignment |
-| Pullback | ≥1.5% below 12-candle high, above 24-SMA | Buy the dip inside an uptrend |
+| Pullback | None required (0.0); close below 12-candle high, above 24-SMA | Enter on confirmed trend, not at a fresh high |
 | Momentum floor | 24-candle log return > 2% | Strength + fee cover |
 | Buy size | 50% of total holdings | Concentrated, but half stays in BTC |
 | Trailing stop | 4% below peak since entry | Disaster stop |
@@ -123,9 +144,24 @@ valid decision per input line, simulates fills at the next candle's
 open with the 0.3% fee, and reports final BTC, worst drawdown and
 score = final × (1 − drawdown) per window. Results are recorded
 honestly in `test/results.md`, including windows where the bot loses
-or does nothing. **I did not run the official kit's practice window
-and I do not claim any practice-window score.** Any score quoted
-elsewhere for this bot is a synthetic-window score only.
+or does nothing.
+
+**Official kit practice window (Variant A, measured 2026-12-10
+18:20 CST, `grade-local --driver process`): score 1.002076 BTC,
+final 1.015661 BTC, worst drawdown 1.3375%, 5 trades (ETH 2, SOL 1,
+RAY 2), 0 rejected, two runs consistent. Original (PULLBACK_MIN
+0.015) measured the same way: 0.985080 BTC, 2 RAY trades. The kit's
+momentum baseline scored only 0.620892. Synthetic windows for
+Variant A (see `variant-a-nopullback/synthetic-results.md`): rally
+1.110071 (11 trades), flat 0.941953 (12 trades), crash 0.985519
+(5 trades), mixed 1.023417 (4 trades).**
+
+**Risk note (honest): Variant A won on the practice window, which
+was a rising market, but it trades more and loses on synthetic flat
+(0.942 vs original 1.000) and slightly on synthetic down (0.986 vs
+0.991). A practice score above hold does not guarantee the final
+window (2026-12-11 12:15Z–12-14 12:00Z) wins; its outcome depends
+on unknown final-window market direction.**
 
 ## Known limitations (honest)
 
@@ -146,3 +182,7 @@ elsewhere for this bot is a synthetic-window score only.
    pullback entry that works on a smooth synthetic rally can be
    whipsawed by real 15-minute noise; the trailing stop and equity
    brake are the mitigations, not a guarantee.
+5. Variant A trades more often than the original (5 vs 2 trades on
+   the practice window; 12 vs 0 on synthetic flat). In a flat or
+   choppy final window the extra 0.3%-fee trades can drag the score
+   below hold, as the synthetic flat window shows (0.942).
