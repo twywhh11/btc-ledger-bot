@@ -1,15 +1,16 @@
 // BTC Ledger bot — original implementation, written in this session.
-// Protocol (per task brief; NOT verified against the official kit):
-//   agent-fun/btc-ledger/v1, newline-delimited JSON, one candle in on stdin,
-//   one decision out on stdout, in lockstep.
+// Protocol verified against the official make.fun kit
+// (agent-fun/btc-ledger/v1): newline-delimited JSON, one candle in on
+// stdin, one decision out on stdout, in lockstep.
+//   Input: {"asset":"ETH","t":<ms>,"open":"…","high":"…","low":"…",
+//   "close":"…","volume":"0"} — prices are pBTC decimal strings.
 //   Decision: {"action":"hold"} or {"action":"buy"|"sell","pct":N},
-//   N a whole number, 20-100. Orders are assumed to fill at the next
-//   candle's open. Node 22+, standard library only, deterministic:
-//   no network, no wall clock, no randomness, no file I/O.
-// See README.md / STRATEGY.md for the assumptions that are NOT verified
-// (exact candle field names, what "pct" is a percent of, single- vs
-// multi-asset lines). Do not submit without verifying those against
-// the official kit.
+//   N a whole number, 20-100, pct = percent of total holdings.
+//   Orders fill at the next candle's open; fee 0.3% per trade.
+//   Node 22+, standard library only, deterministic: no network,
+//   no wall clock, no randomness, no file I/O.
+// Variant A: PULLBACK_MIN = 0.0 (no pullback depth required).
+// See README.md / STRATEGY.md for the strategy and measured results.
 
 import * as readline from "node:readline";
 
@@ -252,8 +253,13 @@ class Bot {
     const pullback = c.close < high12 * (1 - PULLBACK_MIN) && c.close > fast;
     const stabilising = c.close > prevClose;
     const strongEnough = momentum > MOMENTUM_MIN;
+    // Require the fast average itself to be rising, not just above the
+    // slow average: with no pullback depth required, this is the guard
+    // against entering on a flattening trend after a single up candle.
+    const prevFast = sma(s.closes.slice(0, -1), SMA_FAST);
+    const fastRising = prevFast !== null && fast > prevFast;
 
-    if (longTrendUp && pullback && stabilising && strongEnough) {
+    if (longTrendUp && pullback && stabilising && strongEnough && fastRising) {
       const spend = equity * (BUY_PCT / 100);
       // Never spend cash we do not have (fee included).
       if (this.cash < spend * (1 + FEE)) return JSON.stringify({ action: "hold" });

@@ -60,6 +60,11 @@ kit `grade-local --driver process` on 2026-12-10 18:20 CST.
   above).
 - **Stabilisation.** The latest close must be above the previous close.
   One rising close, not a falling knife.
+- **Fast average rising.** The 24-candle SMA itself must be rising
+  (above its previous value). With no pullback depth required, this is
+  the guard against entering on a flattening trend after a single up
+  candle. Measured on the practice window it changes no entry: the
+  re-graded Variant A score is unchanged at 1.002076 BTC, 5 trades.
 - **Momentum floor.** The 24-candle log return must exceed +2%.
   A pullback inside a flat market is not an entry; the move must have
   real strength behind it. It also means the expected move dwarfs the
